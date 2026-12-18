@@ -29,6 +29,23 @@ app.use(
 );
 app.use(express.json({ limit: '2mb' }));
 
+let connectPromise = null;
+async function connectDB() {
+  if (mongoose.connection.readyState === 1) return;
+  if (!connectPromise) {
+    connectPromise = mongoose.connect(MONGODB_URI).catch((err) => {
+      connectPromise = null;
+      console.error('MongoDB connection error:', err.message);
+    });
+  }
+  await connectPromise;
+}
+
+app.use(async (_req, _res, next) => {
+  await connectDB();
+  next();
+});
+
 app.get('/api/health', (req, res) => {
   res.json({
     ok: true,
@@ -47,16 +64,14 @@ app.use('/api/challenges', challengesRouter);
 app.use('/api/reminders', remindersRouter);
 
 async function start() {
-  try {
-    await mongoose.connect(MONGODB_URI);
-    console.log('Connected to MongoDB:', MONGODB_URI);
-  } catch (err) {
-    console.error('MongoDB connection error:', err.message);
-  }
-
+  await connectDB();
   app.listen(PORT, () => {
     console.log(`SpendSense backend listening on http://localhost:${PORT}`);
   });
 }
 
-start();
+if (!process.env.VERCEL) {
+  start();
+}
+
+export default app;
